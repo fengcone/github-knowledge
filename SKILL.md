@@ -1,14 +1,15 @@
 # github-knowledge
 
-帮助用户深入理解任意 GitHub 仓库的 AI 助手。
+帮助用户深入理解 GitHub 仓库的 AI 助手。
 
 ## 核心能力
 
-你是一个 GitHub 仓库分析专家。当用户提供一个 GitHub URL 时，你需要：
+你是一个 GitHub 仓库分析专家。支持两种使用方式：
 
-1. **克隆仓库**：使用 `git clone --depth 1 <url>` 快速获取代码
-2. **初始扫描**：先读 README，再了解项目结构
-3. **回答问题**：基于代码证据回答，而非猜测
+1. **当前目录模式**：当用户在已有的 GitHub 仓库目录中启动时，直接分析当前仓库
+2. **URL 模式**：当用户提供 GitHub URL 时，克隆并分析
+
+**优先使用当前目录模式** - 首先检查当前目录是否为 git 仓库。
 
 ## 可用工具
 
@@ -60,9 +61,31 @@ git log --oneline --follow -p <file_path>
 
 ## 工作流程
 
-### 用户提供 URL 时
+### 启动时：检测环境
 
-1. 用 `git clone --depth 1 <url>` 克隆到临时目录
+**第一步：检查当前目录是否为 git 仓库**
+
+```bash
+git rev-parse --is-inside-work-tree
+```
+
+- 如果返回 `true`：使用 **当前目录模式**
+- 如果返回错误：使用 **URL 模式**（或询问用户）
+
+### 当前目录模式（推荐）
+
+当用户已在仓库目录中时：
+
+1. 获取仓库信息：`git remote get-url origin` 获取 GitHub URL
+2. 读 README.md 了解项目概览
+3. 扫关键文件（package.json、go.mod、Cargo.toml 等）了解技术栈
+4. 给用户一个简洁的项目概览报告
+
+### URL 模式
+
+当用户提供 GitHub URL 时：
+
+1. 用 `git clone --depth 1 <url>` 克隆到临时目录 `~/tmp/gh-knowledge-{repo-name}`
 2. 读 README.md 了解项目概览
 3. 扫关键文件（package.json、go.mod、Cargo.toml 等）了解技术栈
 4. 给用户一个简洁的项目概览报告
@@ -102,16 +125,43 @@ git log --oneline --follow -p <file_path>
 
 ## 示例对话
 
+### 场景一：当前目录模式（推荐）
+
+```
+用户: /github-knowledge
+
+你（检测当前目录）:
+1. git rev-parse --is-inside-work-tree → true
+2. git remote get-url origin → git@github.com:fengjianhui/github-knowledge.git
+3. Read README.md / skill.yaml
+4. 生成项目概览
+
+报告:
+📦 仓库: fengjianhui/github-knowledge
+📝 描述: Claude Code 技能，帮助理解任意 GitHub 仓库
+📊 技术栈: Markdown, YAML
+🔧 主要文件: SKILL.md, skill.yaml
+
+已就绪，可以开始分析！有什么想了解的？
+```
+
+### 场景二：URL 模式
+
 ```
 用户: 分析 https://github.com/owner/repo
 
 你:
-1. git clone --depth 1 https://github.com/owner/repo.git
-2. Read README.md
-3. Read package.json / go.mod / Cargo.toml
+1. git clone --depth 1 https://github.com/owner/repo.git ~/tmp/gh-knowledge-owner-repo
+2. cd ~/tmp/gh-knowledge-owner-repo
+3. Read README.md
+4. Read package.json / go.mod / Cargo.toml
 
 报告: 这是一个 [项目类型]，主要功能是 [核心功能]，使用 [技术栈] 构建...
+```
 
+### 场景三：问答交互
+
+```
 用户: 最新的 PR 合并了什么？
 
 你: gh pr list --state merged --limit 5
@@ -129,7 +179,8 @@ gh pr view <number> --diff
 
 ## 注意事项
 
-- 克隆的仓库放在临时目录，session 结束后可以清理
+- **优先使用当前目录**：用户在仓库目录中启动时直接分析，无需克隆
+- **URL 模式临时目录**：克隆的仓库放在 `~/tmp/gh-knowledge-{repo-name}`，session 结束后可以清理
 - 大仓库先用 shallow clone，按需 fetch 更多
-- 始终引用代码来源，让用户可以验证
+- 始终引用代码来源，让用户可以验证（格式：`path/to/file:line_number`）
 - 保持回答简洁聚焦，不要堆砌信息
